@@ -1,6 +1,6 @@
 # msd-prewarm
 
-OpenWrt / iStoreOS 路由器上配合 `msd_lite` 使用的轻量级 **IPTV 邻频预热伴侣（Sidecar）**，纯 Go 标准库编写，零外部依赖。
+OpenWrt / iStoreOS 路由器上配合 `msd_lite`（组播转换）使用的轻量级 **IPTV 邻频预热伴侣（组播预热）**，纯 Go 标准库编写，零外部依赖，自带 LuCI 网页配置界面。
 
 ## 为什么需要它？
 
@@ -11,7 +11,22 @@ OpenWrt / iStoreOS 路由器上配合 `msd_lite` 使用的轻量级 **IPTV 邻�
 1. 实时监听 `msd_lite` 日志（默认通过 OpenWrt `logread -f`，也支持指定 `-log-file`）；
 2. 识别真实播放设备（如 Apple TV / 电视盒子）的 `attached` / `deattached` 事件，并按 IP 自动忽略本机预热连接，杜绝死循环；
 3. 根据 M3U 播放列表顺序，在路由器本机后台预拉当前频道前后相邻的 `N` 个频道，让切台直接命中 `msd_lite` 内存缓存；
-4. 支持 **`on_switch` 逛台触发模式**：首次打开第一个台不预热；发生切台后才开启预热，停在同一个台超过 `prewarm_ttl`（默认 `30s`）自动收起，所有设备断开超过 `idle`（默认 `60s`）自动清理。
+4. 支持 **`on_switch` 逛台触发模式**：首次打开第一个台不预热；发生换台后才开启预热，连续停止换台超过 `prewarm_ttl`（默认 `30s`）自动收起，所有设备断开超过 `idle`（默认 `60s`）自动清理。
+
+## 安装（推荐 `.ipk` 一体包）
+
+从 [GitHub Releases](https://github.com/Sowevo/msd-prewarm/releases) 下载对应路由器架构的 `.ipk`（已同时包含主程序、`procd` 服务、默认配置和 **LuCI「服务 → 组播预热」界面**）：
+
+- x86_64 软路由（iStoreOS / OpenWrt x86）：`msd-prewarm_*_x86_64.ipk`
+- ARM64 路由器：`msd-prewarm_*_aarch64_generic.ipk`
+
+在路由器上安装（或在 LuCI「系统 → 软件包 → 上传软件包」直接上传安装）：
+
+```sh
+opkg install msd-prewarm_*_x86_64.ipk
+```
+
+安装完成后刷新路由器后台，在 **「服务 → 组播预热」** 即可看到配置页面；默认会自动从 `msd_lite` 配置读取监听地址，也可随时在网页中调整窗口大小与 M3U 地址。
 
 ## `msd_lite` 推荐配置
 
@@ -29,33 +44,21 @@ uci commit msd_lite
 /etc/init.d/msd_lite restart
 ```
 
-## 编译
-
-```sh
-# Linux x86_64 (iStoreOS / x86 软路由)
-make build-amd64
-
-# Linux arm64 (ARM 软路由)
-make build-arm64
-```
-
-## OpenWrt 部署
-
-```sh
-# 1. 上传二进制并赋权
-scp dist/msd-prewarm-linux-amd64 root@10.0.0.1:/usr/bin/msd-prewarm
-ssh root@10.0.0.1 'chmod +x /usr/bin/msd-prewarm'
-
-# 2. 上传 UCI 配置与 procd 服务脚本
-scp openwrt/msd_prewarm.config root@10.0.0.1:/etc/config/msd_prewarm
-scp openwrt/msd_prewarm.init root@10.0.0.1:/etc/init.d/msd_prewarm
-ssh root@10.0.0.1 'chmod +x /etc/init.d/msd_prewarm && /etc/init.d/msd_prewarm enable && /etc/init.d/msd_prewarm start'
-```
-
-查看运行日志：
+查看预热运行日志：
 
 ```sh
 logread -f -e msd-prewarm
+```
+
+## 本地编译与打包
+
+```sh
+# 仅编译二进制
+make build-amd64
+make build-arm64
+
+# 编译并打一体化 .ipk 包
+make VERSION=0.1.0 ipk-all
 ```
 
 ## 命令行参数
@@ -68,11 +71,11 @@ logread -f -e msd-prewarm
 | `-refresh` | `6h` | M3U 自动刷新间隔 |
 | `-before` | `2` | 向前预热频道数 |
 | `-after` | `2` | 向后预热频道数 |
-| `-trigger` | `on_switch` | `on_switch`（切台才触发）或 `always`（首播即触发） |
-| `-prewarm-ttl` | `30s` | 停留在同一频道超时后自动停掉预热（`0` 不超时） |
+| `-trigger` | `on_switch` | `on_switch`（切台后触发）或 `always`（首播即触发） |
+| `-prewarm-ttl` | `30s` | 停止换台后关闭预热的超时时间（`0` 不超时） |
 | `-idle` | `60s` | 全部真实客户端断开后清空预热与历史状态 |
 | `-ignore-ip` | `10.0.0.1,127.0.0.1` | 忽略的客户端 IP（逗号分隔，用于过滤自身预热连接） |
-| `-log-file` | `""` | 外部日志文件路径；留空则直接读取 `logread -f` |
+| `-log-file` | `""` | `msd_lite` 日志文件路径；留空则直接读取 `logread -f` |
 | `-v` | `false` | 输出详细调试日志 |
 
 ## 参考

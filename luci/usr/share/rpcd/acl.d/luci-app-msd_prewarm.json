@@ -1,0 +1,14 @@
+{
+	"luci-app-msd_prewarm": {
+		"description": "Grant UCI and service status access for luci-app-msd_prewarm",
+		"read": {
+			"ubus": {
+				"service": [ "list" ]
+			},
+			"uci": [ "msd_prewarm", "msd_lite" ]
+		},
+		"write": {
+			"uci": [ "msd_prewarm" ]
+		}
+	}
+}

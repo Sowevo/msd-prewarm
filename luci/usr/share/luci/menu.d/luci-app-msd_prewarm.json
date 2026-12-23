@@ -1,0 +1,13 @@
+{
+	"admin/services/msd_prewarm": {
+		"title": "组播预热",
+		"action": {
+			"type": "view",
+			"path": "msd_prewarm"
+		},
+		"depends": {
+			"acl": [ "luci-app-msd_prewarm" ],
+			"fs": { "/etc/config/msd_prewarm": "file" }
+		}
+	}
+}

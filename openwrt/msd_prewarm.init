@@ -13,7 +13,16 @@ start_instance() {
 	config_get_bool enabled "$section" enabled 0
 	[ "$enabled" -eq 1 ] || return 0
 
-	config_get msd_addr "$section" msd_addr "10.0.0.1:23234"
+	config_get msd_addr "$section" msd_addr ""
+	if [ -z "$msd_addr" ]; then
+		msd_addr=$(uci -q get msd_lite.@instance[0].address | awk '{print $1}')
+		msd_addr="${msd_addr#0.0.0.0:}"
+		case "$msd_addr" in
+			*:*) ;;
+			"") msd_addr="127.0.0.1:23234" ;;
+			*) msd_addr="127.0.0.1:$msd_addr" ;;
+		esac
+	fi
 	config_get m3u_url "$section" m3u_url ""
 	config_get before "$section" before "2"
 	config_get after "$section" after "2"
