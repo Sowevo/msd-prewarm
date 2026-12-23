@@ -1,5 +1,7 @@
 # msd-prewarm
 
+> Lightweight OpenWrt `msd_lite` sidecar for IPTV multicast GOP/keyframe pre-warming and fast channel switching (local FCC alternative without ISP FCC).
+
 OpenWrt / iStoreOS 路由器上配合 `msd_lite`（组播转换）使用的轻量级 **IPTV 邻频预热伴侣（组播预热）**，纯 Go 标准库编写，零外部依赖，自带 LuCI 网页配置界面。
 
 > **注意**：目前仅支持配合 **`msd_lite`** 使用，**暂不支持 `udpxy`**。
@@ -8,7 +10,7 @@ OpenWrt / iStoreOS 路由器上配合 `msd_lite`（组播转换）使用的轻�
 
 在没有运营商官方 FCC（Fast Channel Change）的地区（例如北京联通 IPTV），每次冷切频道都要等运营商组播流发出下一个关键帧（GOP 约 1 秒），叠加播放器探测耗时，换台往往需要 1.5~2 秒以上。
 
-`msd_lite` 本身已经自带 `precache` 环形缓冲，对**已经在拉流**的频道新客户端连入时只需 ~20–50 ms 即可吐出缓存。`msd-prewarm` 利用这一特性，在路由器本地模拟“邻频预热”：
+`msd_lite` 本身已经自带 `precache` 环形缓冲，对**已经在拉流**的频道新客户端连入时只需 ~20–50 ms 即可吐出缓存。`msd-prewarm` 利用这一特性，在路由器本地通过**邻频预拉流**实现“**本地模拟 FCC**”效果，显著缩短换台等待时间、提升秒切体验：
 
 1. 实时监听 `msd_lite` 日志（默认通过 OpenWrt `logread -f`，也支持指定 `-log-file`）；
 2. 识别真实播放设备（如 Apple TV / 电视盒子）的 `attached` / `deattached` 事件，并按 IP 自动忽略本机预热连接，杜绝死循环；
