@@ -46,6 +46,11 @@ function detectMsdAddr() {
 	return String(first).replace(/^0\.0\.0\.0:/, '127.0.0.1:');
 }
 
+var LOG_LEVEL_NAMES = {
+	0: '紧急', 1: '警报', 2: '严重', 3: '错误',
+	4: '警告', 5: '注意', 6: '信息', 7: '调试'
+};
+
 function checkMsdConfig() {
 	var sections = uci.sections('msd_lite', 'instance');
 	if (!sections || !sections.length) {
@@ -57,6 +62,7 @@ function checkMsdConfig() {
 	var cfg = sections[0];
 	var loglevel = parseInt(cfg.loglevel, 10);
 	if (isNaN(loglevel)) loglevel = 0;
+	var levelLabel = (LOG_LEVEL_NAMES[loglevel] || '未知') + ' (' + loglevel + ')';
 	var precache = parseInt(cfg.precache_size, 10);
 	if (isNaN(precache)) precache = 4096;
 	var ring = parseInt(cfg.ring_buffer_size, 10);
@@ -65,18 +71,18 @@ function checkMsdConfig() {
 	if (loglevel < 6) {
 		return {
 			color: '#b91c1c',
-			text: 'msd_lite 日志级别当前为 ' + loglevel + '，必须设为 6（Info）及以上才能监听换台事件，请前往「服务 → 组播转换」调整。'
+			text: 'msd_lite 日志级别当前为「' + levelLabel + '」，必须设为「信息 (Info / 6)」或「调试 (Debug / 7)」才能监听换台事件，请前往「服务 → 组播转换」调整。'
 		};
 	}
 	if (precache < 1536) {
 		return {
 			color: '#d97706',
-			text: '日志级别正常（' + loglevel + '），但预缓存较小（' + precache + ' KB），1080p 建议 ≥ 2048 KB，4K 建议 5120 KB（环形缓冲 8192 KB）。'
+			text: '日志级别正常「' + levelLabel + '」，但预缓存大小偏小（' + precache + ' KB），1080p 建议 ≥ 2048 KB，4K 建议 5120 KB（环形缓冲区大小 8192 KB）。'
 		};
 	}
 	return {
 		color: '#15803d',
-		text: '配置正常（日志级别 ' + loglevel + '，预缓存 ' + precache + ' KB，环形缓冲 ' + ring + ' KB）。'
+		text: '配置正常（日志级别：' + levelLabel + '，预缓存大小：' + precache + ' KB，环形缓冲区大小：' + ring + ' KB）。'
 	};
 }
 
@@ -94,7 +100,7 @@ return view.extend({
 
 		m = new form.Map('msd_prewarm', '组播预热',
 			'配合 msd_lite 使用的 IPTV 邻频预热伴侣：监听播放事件后自动在后台预拉相邻频道，加速无 FCC 地区的换台速度。<br/>' +
-			'<b>前置要求</b>：目前仅支持 <code>msd_lite</code>（暂不支持 <code>udpxy</code>），且需将「服务 → 组播转换」的<b>日志级别设为 6 (Info) 及以上</b>。');
+			'<b>前置要求</b>：目前仅支持 <code>msd_lite</code>（暂不支持 <code>udpxy</code>），且需将「服务 → 组播转换」的<b>日志级别设为「信息」(Info / 6) 及以上</b>。');
 
 		s = m.section(form.NamedSection, 'main', 'prewarm', '运行状态与基本设置');
 		s.anonymous = true;

@@ -32,8 +32,8 @@ opkg install msd-prewarm_*_x86_64.ipk
 
 ## `msd_lite` 必须配置项（重要）
 
-- **必须将 `msd_lite` 的日志级别（`loglevel`）设为 `6`（Info）及以上**：`msd_lite` 默认日志级别为 `0`，不会输出客户端连接/断开日志，导致 `msd-prewarm` 无法感知换台事件。
-- **建议调大预缓存（`precache_size`）**：默认值对高码率频道偏小（1080p ~8 Mbps 需要 ~1.5–2 MB 才稳含 1 个关键帧，4K ~37 Mbps 需要 ~5 MB）。
+- **必须将 `msd_lite` 的日志级别（`loglevel`）设为「信息」（Info / `6`）及以上**：`msd_lite` 默认日志级别为「紧急」（`0`），不会输出客户端连接/断开日志，导致 `msd-prewarm` 无法感知换台事件。
+- **建议调大预缓存大小（`precache_size`）**：默认值对高码率频道偏小（1080p ~8 Mbps 需要 ~1.5–2 MB 才稳含 1 个关键帧，4K ~37 Mbps 需要 ~5 MB，对应环形缓冲区大小 `ring_buffer_size` 建议 `8192`）。
 - LuCI **「服务 → 组播预热」** 页面会自动检查 `msd_lite` 的日志级别与预缓存配置并给出状态提示。
 
 ```sh
