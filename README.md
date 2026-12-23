@@ -74,3 +74,9 @@ logread -f -e msd-prewarm
 | `-ignore-ip` | `10.0.0.1,127.0.0.1` | 忽略的客户端 IP（逗号分隔，用于过滤自身预热连接） |
 | `-log-file` | `""` | 外部日志文件路径；留空则直接读取 `logread -f` |
 | `-v` | `false` | 输出详细调试日志 |
+
+## 参考
+
+- [Beijing-IPTV](https://github.com/qwerttvv/Beijing-IPTV) — 北京联通组播 M3U 频道列表来源
+- [msd_lite](https://github.com/rozhuk-im/msd_lite) — 轻量级 IPTV 组播转 HTTP 代理
+- [北京联通沃方宽看 IPTV，除了 udpxy 还可以用 msd_lite](https://sowevo.com/2026-12-21-beijing-unicom-iptv/) — 背景与路由器配置记录
