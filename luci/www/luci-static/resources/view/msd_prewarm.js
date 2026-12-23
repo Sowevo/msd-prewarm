@@ -46,6 +46,40 @@ function detectMsdAddr() {
 	return String(first).replace(/^0\.0\.0\.0:/, '127.0.0.1:');
 }
 
+function checkMsdConfig() {
+	var sections = uci.sections('msd_lite', 'instance');
+	if (!sections || !sections.length) {
+		return {
+			color: '#b91c1c',
+			text: '未检测到 msd_lite 配置（目前仅支持 msd_lite，暂不支持 udpxy）。'
+		};
+	}
+	var cfg = sections[0];
+	var loglevel = parseInt(cfg.loglevel, 10);
+	if (isNaN(loglevel)) loglevel = 0;
+	var precache = parseInt(cfg.precache_size, 10);
+	if (isNaN(precache)) precache = 4096;
+	var ring = parseInt(cfg.ring_buffer_size, 10);
+	if (isNaN(ring)) ring = 4096;
+
+	if (loglevel < 6) {
+		return {
+			color: '#b91c1c',
+			text: 'msd_lite 日志级别当前为 ' + loglevel + '，必须设为 6（Info）及以上才能监听换台事件，请前往「服务 → 组播转换」调整。'
+		};
+	}
+	if (precache < 1536) {
+		return {
+			color: '#d97706',
+			text: '日志级别正常（' + loglevel + '），但预缓存较小（' + precache + ' KB），1080p 建议 ≥ 2048 KB，4K 建议 5120 KB（环形缓冲 8192 KB）。'
+		};
+	}
+	return {
+		color: '#15803d',
+		text: '配置正常（日志级别 ' + loglevel + '，预缓存 ' + precache + ' KB，环形缓冲 ' + ring + ' KB）。'
+	};
+}
+
 return view.extend({
 	load: function() {
 		return Promise.all([
@@ -56,9 +90,11 @@ return view.extend({
 	render: function() {
 		var m, s, o;
 		var detectedAddr = detectMsdAddr();
+		var msdCheck = checkMsdConfig();
 
 		m = new form.Map('msd_prewarm', '组播预热',
-			'配合 msd_lite 使用的 IPTV 邻频预热伴侣：监听播放事件后自动在后台预拉相邻频道，加速无 FCC 地区的换台速度。');
+			'配合 msd_lite 使用的 IPTV 邻频预热伴侣：监听播放事件后自动在后台预拉相邻频道，加速无 FCC 地区的换台速度。<br/>' +
+			'<b>前置要求</b>：目前仅支持 <code>msd_lite</code>（暂不支持 <code>udpxy</code>），且需将「服务 → 组播转换」的<b>日志级别设为 6 (Info) 及以上</b>。');
 
 		s = m.section(form.NamedSection, 'main', 'prewarm', '运行状态与基本设置');
 		s.anonymous = true;
@@ -80,6 +116,14 @@ return view.extend({
 				});
 			}, 5);
 			return el;
+		};
+
+		o = s.option(form.DummyValue, '_msd_check', 'msd_lite 配置检查');
+		o.cfgvalue = function() { return ''; };
+		o.renderWidget = function() {
+			return E('div', { class: 'cbi-value-field' }, [
+				E('span', { style: 'color:' + msdCheck.color + ';font-weight:bold;' }, [ msdCheck.text ])
+			]);
 		};
 
 		o = s.option(form.Flag, 'enabled', '启用服务');
