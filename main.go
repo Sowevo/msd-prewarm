@@ -67,6 +67,26 @@ func (p *Playlist) Window(addr string, before, after int, exclude map[string]boo
 	return res, i, true
 }
 
+func (p *Playlist) CircularDistance(addrA, addrB string) (int, bool) {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+
+	n := len(p.channels)
+	a, okA := p.index[addrA]
+	b, okB := p.index[addrB]
+	if !okA || !okB || n == 0 {
+		return 0, false
+	}
+	d := a - b
+	if d < 0 {
+		d = -d
+	}
+	if n-d < d {
+		d = n - d
+	}
+	return d, true
+}
+
 func (p *Playlist) NameOf(addr string) string {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
@@ -177,6 +197,13 @@ func loadM3U(ctx context.Context, source, cachePath string) ([]Channel, string, 
 	return channels, from, nil
 }
 
+const (
+	previewAdjMaxDist   = 2
+	previewJumpWindow   = 15 * time.Second
+	previewJumpMaxCount = 2
+	previewMaxConcCh    = 3
+)
+
 type worker struct {
 	cancel context.CancelFunc
 }
@@ -194,12 +221,15 @@ type Coordinator struct {
 	ignoreIPs   map[string]bool
 	verbose     bool
 
-	realConns    map[string]string // "ip:port" -> "mcast:port"
-	lastChannel  map[string]string // "ip" -> "mcast:port"
-	workers      map[string]worker // "mcast:port" -> cancel
+	realConns    map[string]string    // "ip:port" -> "mcast:port"
+	lastChannel  map[string]string    // "ip" -> "mcast:port"
+	jumpStreak   map[string]int       // "ip" -> consecutive non-adjacent jumps
+	lastSwitchAt map[string]time.Time // "ip" -> time of last switch
+	workers      map[string]worker    // "mcast:port" -> cancel
 	ttlTimer     *time.Timer
 	idleTimer    *time.Timer
 	httpClient   *http.Client
+	nowFunc      func() time.Time
 }
 
 func NewCoordinator(
@@ -213,20 +243,23 @@ func NewCoordinator(
 	verbose bool,
 ) *Coordinator {
 	return &Coordinator{
-		rootCtx:     rootCtx,
-		msdAddr:     msdAddr,
-		playlist:    playlist,
-		before:      before,
-		after:       after,
-		trigger:     trigger,
-		prewarmTTL:  prewarmTTL,
-		idleTimeout: idleTimeout,
-		ignoreIPs:   ignoreIPs,
-		verbose:     verbose,
-		realConns:   make(map[string]string),
-		lastChannel: make(map[string]string),
-		workers:     make(map[string]worker),
-		httpClient:  &http.Client{},
+		rootCtx:      rootCtx,
+		msdAddr:      msdAddr,
+		playlist:     playlist,
+		before:       before,
+		after:        after,
+		trigger:      trigger,
+		prewarmTTL:   prewarmTTL,
+		idleTimeout:  idleTimeout,
+		ignoreIPs:    ignoreIPs,
+		verbose:      verbose,
+		realConns:    make(map[string]string),
+		lastChannel:  make(map[string]string),
+		jumpStreak:   make(map[string]int),
+		lastSwitchAt: make(map[string]time.Time),
+		workers:      make(map[string]worker),
+		httpClient:   &http.Client{},
+		nowFunc:      time.Now,
 	}
 }
 
@@ -261,6 +294,33 @@ func (c *Coordinator) HandleLine(line string) {
 		if w, ok := c.workers[mcastAddr]; ok {
 			w.cancel()
 			delete(c.workers, mcastAddr)
+		}
+
+		if conc := c.clientActiveChannelsLocked(clientIP); conc >= previewMaxConcCh {
+			log.Printf("[preview-guard] client=%s concurrent=%d -> pausing prewarm", clientIP, conc)
+			c.stopAllWorkersLocked()
+			return
+		}
+
+		if isSwitch {
+			now := c.nowFunc()
+			dist, ok := c.playlist.CircularDistance(prev, mcastAddr)
+			if ok && dist <= previewAdjMaxDist {
+				c.jumpStreak[clientIP] = 0
+			} else if ok {
+				if last, hasLast := c.lastSwitchAt[clientIP]; hasLast && now.Sub(last) <= previewJumpWindow {
+					c.jumpStreak[clientIP]++
+				} else {
+					c.jumpStreak[clientIP] = 1
+				}
+			}
+			c.lastSwitchAt[clientIP] = now
+			if c.jumpStreak[clientIP] >= previewJumpMaxCount {
+				log.Printf("[preview-guard] client=%s non-adjacent jump streak=%d (dist=%d) -> pausing prewarm",
+					clientIP, c.jumpStreak[clientIP], dist)
+				c.stopAllWorkersLocked()
+				return
+			}
 		}
 
 		if c.trigger == "always" || isSwitch {
@@ -363,8 +423,21 @@ func (c *Coordinator) resetIdleTimerLocked() {
 				c.stopAllWorkersLocked()
 			}
 			c.lastChannel = make(map[string]string)
+			c.jumpStreak = make(map[string]int)
+			c.lastSwitchAt = make(map[string]time.Time)
 		}
 	})
+}
+
+func (c *Coordinator) clientActiveChannelsLocked(clientIP string) int {
+	prefix := clientIP + ":"
+	chans := make(map[string]bool)
+	for connKey, ch := range c.realConns {
+		if strings.HasPrefix(connKey, prefix) {
+			chans[ch] = true
+		}
+	}
+	return len(chans)
 }
 
 func (c *Coordinator) stopAllWorkersLocked() {
