@@ -45,24 +45,23 @@ func (p *Playlist) Window(addr string, before, after int, exclude map[string]boo
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 
+	n := len(p.channels)
 	i, ok := p.index[addr]
-	if !ok {
+	if !ok || n == 0 {
 		return nil, -1, false
 	}
-	start := i - before
-	if start < 0 {
-		start = 0
-	}
-	end := i + after
-	if end >= len(p.channels) {
-		end = len(p.channels) - 1
-	}
+	seen := make(map[string]bool, before+after)
 	var res []Channel
-	for j := start; j <= end; j++ {
-		ch := p.channels[j]
-		if ch.Addr == addr || exclude[ch.Addr] {
+	for d := -before; d <= after; d++ {
+		if d == 0 {
 			continue
 		}
+		j := ((i + d) % n + n) % n
+		ch := p.channels[j]
+		if ch.Addr == addr || exclude[ch.Addr] || seen[ch.Addr] {
+			continue
+		}
+		seen[ch.Addr] = true
 		res = append(res, ch)
 	}
 	return res, i, true
